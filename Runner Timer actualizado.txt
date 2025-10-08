@@ -1,0 +1,175 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local PlayerGui = player:WaitForChild("PlayerGui")
+
+-- ScreenGui
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "RunnerCounterGUI"
+ScreenGui.Parent = PlayerGui
+ScreenGui.Enabled = false
+
+-- Frame principal (contenedor del texto)
+local MainFrame = Instance.new("Frame")
+MainFrame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+MainFrame.BackgroundTransparency = 0.3
+MainFrame.BorderSizePixel = 0
+MainFrame.Parent = ScreenGui
+MainFrame.ClipsDescendants = true
+MainFrame.AnchorPoint = Vector2.new(0.5, 0)
+MainFrame.Position = UDim2.new(0.5, 0, 0.82, 0)
+MainFrame.AutomaticSize = Enum.AutomaticSize.XY
+
+-- UICorner para bordes redondeados
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 12)
+corner.Parent = MainFrame
+
+-- Texto principal
+local runnerLabel = Instance.new("TextLabel")
+runnerLabel.Parent = MainFrame
+runnerLabel.BackgroundTransparency = 1
+runnerLabel.Font = Enum.Font.SourceSansBold
+runnerLabel.TextSize = 40
+runnerLabel.Text = "Runner Back In: 100%"
+runnerLabel.TextColor3 = Color3.fromRGB(255, 0, 0)
+runnerLabel.TextStrokeTransparency = 0
+runnerLabel.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+runnerLabel.Size = UDim2.new(1, 0, 1, 0)
+runnerLabel.TextScaled = false
+
+-- Ajustar el cuadro al texto automáticamente
+local function UpdateFrameSize()
+    local bounds = runnerLabel.TextBounds
+    local paddingX = 30
+    local paddingY = 20
+    MainFrame.Size = UDim2.new(0, bounds.X + paddingX, 0, bounds.Y + paddingY)
+end
+
+runnerLabel:GetPropertyChangedSignal("Text"):Connect(UpdateFrameSize)
+
+local lastNotFullTime = tick()
+local hideDelay = 2
+
+-- Crear etiquetas sobre jugadores (MODIFICADO: tamaño menor)
+local function CreateLabel(p)
+    local character = p.Character
+    if character then
+        local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
+        if humanoidRootPart then
+            local billboard = humanoidRootPart:FindFirstChild("BeastPowerBillboard")
+            if not billboard then
+                billboard = Instance.new("BillboardGui")
+                billboard.Name = "BeastPowerBillboard"
+                billboard.Size = UDim2.new(1.1, 0, 0.4, 0)   -- <--- más pequeño
+                billboard.StudsOffset = Vector3.new(0, 2, 0) -- <--- un poco más abajo
+                billboard.AlwaysOnTop = true
+                billboard.LightInfluence = 1
+                billboard.Parent = humanoidRootPart
+
+                local label = Instance.new("TextLabel")
+                label.Name = "BeastPowerLabel"
+                label.Size = UDim2.new(1, 0, 1, 0)
+                label.BackgroundTransparency = 1
+                label.Font = Enum.Font.SourceSansBold
+                label.TextSize = 16   -- <--- más pequeño
+                label.Text = ""
+                label.TextStrokeTransparency = 0.3
+                label.TextColor3 = Color3.fromRGB(255, 255, 255)
+                label.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+                label.Parent = billboard
+            end
+            return billboard.BeastPowerLabel
+        end
+    end
+    return nil
+end
+
+local function UpdateLabels()
+    local beastFound = false
+
+    for _, p in ipairs(Players:GetPlayers()) do
+        local label = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+            and p.Character.HumanoidRootPart:FindFirstChild("BeastPowerBillboard")
+            and p.Character.HumanoidRootPart.BeastPowerBillboard.BeastPowerLabel
+
+        if label then
+            local beastPowers = p.Character:FindFirstChild("BeastPowers")
+            if beastPowers then
+                local numberValue = beastPowers:FindFirstChildOfClass("NumberValue")
+                if numberValue then
+                    local roundedValue = math.round(numberValue.Value * 100)
+                    label.Text = tostring(roundedValue) .. "%"
+
+                    if roundedValue < 100 then
+                        lastNotFullTime = tick()
+                        ScreenGui.Enabled = true
+                    elseif roundedValue == 100 and (tick() - lastNotFullTime) >= hideDelay then
+                        ScreenGui.Enabled = false
+                    end
+
+                    if ScreenGui.Enabled then
+                        runnerLabel.Text = "Runner Back In: " .. tostring(roundedValue) .. "%"
+
+                        if roundedValue == 100 then
+                            runnerLabel.TextColor3 = Color3.fromRGB(0, 255, 0)
+                        elseif roundedValue >= 70 then
+                            runnerLabel.TextColor3 = Color3.fromRGB(0, 0, 255)
+                        elseif roundedValue >= 40 then
+                            runnerLabel.TextColor3 = Color3.fromRGB(255, 165, 0)
+                        else
+                            runnerLabel.TextColor3 = Color3.fromRGB(255, 0, 0)
+                        end
+                    end
+
+                    beastFound = true
+                else
+                    label.Text = ""
+                end
+            else
+                label.Text = ""
+            end
+        end
+    end
+
+    if not beastFound then
+        ScreenGui.Enabled = false
+    end
+end
+
+local function CheckIfBeast()
+    local char = player.Character
+    if char and char:FindFirstChild("BeastPowers") then
+        ScreenGui.Enabled = false
+    end
+end
+
+player.CharacterAdded:Connect(function()
+    task.wait(1)
+    CheckIfBeast()
+end)
+
+local function PlayerAdded(p)
+    p.CharacterAdded:Connect(function()
+        task.wait(1)
+        CreateLabel(p)
+    end)
+end
+
+for _, p in ipairs(Players:GetPlayers()) do
+    if p ~= player then
+        CreateLabel(p)
+    end
+end
+
+Players.PlayerAdded:Connect(function(p)
+    PlayerAdded(p)
+    task.wait(1)
+    CreateLabel(p)
+end)
+
+RunService.Heartbeat:Connect(function()
+    UpdateLabels()
+    CheckIfBeast()
+end)
